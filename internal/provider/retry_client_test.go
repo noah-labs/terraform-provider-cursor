@@ -16,9 +16,9 @@ import (
 	"time"
 
 	connect "connectrpc.com/connect"
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
-	v1connect "github.com/cursor/terraform-provider-cursor/internal/proto/v1/v1connect"
 	"github.com/hashicorp/terraform-plugin-log/tflogtest"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
+	v1connect "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1/v1connect"
 )
 
 type stubResponse struct {

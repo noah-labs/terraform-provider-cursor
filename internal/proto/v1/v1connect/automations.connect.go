@@ -8,7 +8,7 @@ import (
 	connect "connectrpc.com/connect"
 	context "context"
 	errors "errors"
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
 	http "net/http"
 	strings "strings"
 )

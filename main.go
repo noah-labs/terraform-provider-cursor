@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
-	"github.com/cursor/terraform-provider-cursor/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
+	"github.com/noah-labs/terraform-provider-cursor/internal/provider"
 )
 
 var version = "dev"

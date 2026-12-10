@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	connect "connectrpc.com/connect"
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -23,6 +22,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 

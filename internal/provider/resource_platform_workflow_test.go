@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -16,6 +15,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
 )
 
 func mustStringList(t *testing.T, ctx context.Context, values []string) types.List {

@@ -5,10 +5,10 @@ import (
 	"fmt"
 
 	connect "connectrpc.com/connect"
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
 )
 
 type platformWorkflowDataSource struct {

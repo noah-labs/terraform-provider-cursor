@@ -1,4 +1,4 @@
-module github.com/cursor/terraform-provider-cursor
+module github.com/noah-labs/terraform-provider-cursor
 
 go 1.26.0
 

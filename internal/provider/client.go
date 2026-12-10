@@ -11,7 +11,7 @@ import (
 	"time"
 
 	connect "connectrpc.com/connect"
-	v1connect "github.com/cursor/terraform-provider-cursor/internal/proto/v1/v1connect"
+	v1connect "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1/v1connect"
 )
 
 const userAgentPrefix = "terraform-provider-cursor/"

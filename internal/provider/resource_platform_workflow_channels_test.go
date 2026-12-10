@@ -8,8 +8,6 @@ import (
 	"testing"
 
 	connect "connectrpc.com/connect"
-	v1 "github.com/cursor/terraform-provider-cursor/internal/proto/v1"
-	"github.com/cursor/terraform-provider-cursor/internal/proto/v1/v1connect"
 	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -18,6 +16,8 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	v1 "github.com/noah-labs/terraform-provider-cursor/internal/proto/v1"
+	"github.com/noah-labs/terraform-provider-cursor/internal/proto/v1/v1connect"
 	"google.golang.org/protobuf/proto"
 )
 
