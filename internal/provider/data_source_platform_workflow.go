@@ -226,6 +226,16 @@ func (d *platformWorkflowDataSource) Schema(_ context.Context, _ datasource.Sche
 								"issues":        schema.BoolAttribute{Computed: true, Description: "Whether issues are watched."},
 							},
 						},
+						"git_workflow_run": schema.SingleNestedAttribute{
+							Computed:    true,
+							Description: "Trigger when a GitHub Actions workflow run completes.",
+							Attributes: map[string]schema.Attribute{
+								"repos":          schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: "Repositories to watch."},
+								"workflow_names": schema.ListAttribute{Computed: true, ElementType: types.StringType, Description: "Workflow file names filter. Null for any workflow."},
+								"branch":         schema.StringAttribute{Computed: true, Description: "Branch filter. Null for any branch."},
+								"conclusion":     schema.StringAttribute{Computed: true, Description: `Run conclusion that fires the trigger: "failure", "success", "cancelled", or "any".`},
+							},
+						},
 						"slack": schema.SingleNestedAttribute{
 							Computed:    true,
 							Description: "Trigger on Slack messages.",

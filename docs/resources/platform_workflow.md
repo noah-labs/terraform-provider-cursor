@@ -195,6 +195,7 @@ Optional:
 - `git_label` (Attributes) Trigger when a label is added to or removed from a GitHub pull request or issue. (see [below for nested schema](#nestedatt--trigger--git_label))
 - `git_pull_request` (Attributes) Trigger on GitHub pull request events. (see [below for nested schema](#nestedatt--trigger--git_pull_request))
 - `git_push` (Attributes) Trigger on git push events. (see [below for nested schema](#nestedatt--trigger--git_push))
+- `git_workflow_run` (Attributes) Trigger when a GitHub Actions workflow run completes. Fires per workflow run, without waiting for other checks on the commit. (see [below for nested schema](#nestedatt--trigger--git_workflow_run))
 - `linear` (Attributes) Trigger on Linear events. (see [below for nested schema](#nestedatt--trigger--linear))
 - `microsoft_teams` (Attributes) Trigger on Microsoft Teams channel messages. (see [below for nested schema](#nestedatt--trigger--microsoft_teams))
 - `microsoft_teams_channel_created` (Attributes) Trigger when a new Microsoft Teams channel is created in a configured team. (see [below for nested schema](#nestedatt--trigger--microsoft_teams_channel_created))
@@ -269,6 +270,20 @@ Required:
 Optional:
 
 - `branch` (String) Branch to watch.
+
+
+<a id="nestedatt--trigger--git_workflow_run"></a>
+### Nested Schema for `trigger.git_workflow_run`
+
+Required:
+
+- `repos` (List of String) GitHub repos to watch (owner/name or URL). At least one is required.
+
+Optional:
+
+- `branch` (String) Only fire for runs on this branch (e.g. "main"). Omit to fire for any branch.
+- `conclusion` (String) Run conclusion that fires the trigger: "failure", "success", "cancelled", or "any". The server treats unset as "any".
+- `workflow_names` (List of String) Workflow file names to filter by (e.g. "deploy.yml"). Omit to fire for any workflow.
 
 
 <a id="nestedatt--trigger--linear"></a>

@@ -706,6 +706,151 @@ func TestGitCICompletedTriggerRoundTrip(t *testing.T) {
 	})
 }
 
+func TestGitWorkflowRunTriggerRoundTrip(t *testing.T) {
+	ctx := context.Background()
+
+	workflowWithRun := func(run *gitWorkflowRunModel) *platformWorkflowModel {
+		return &platformWorkflowModel{
+			Prompt: types.StringValue("fix the failed workflow run"),
+			Triggers: []triggerModel{
+				{GitWorkflowRun: run, UserAllowlist: types.ListNull(types.StringType)},
+			},
+		}
+	}
+
+	t.Run("model_to_proto", func(t *testing.T) {
+		wf, err := modelToWorkflow(ctx, workflowWithRun(&gitWorkflowRunModel{
+			Repos:         mustStringList(t, ctx, []string{"org/repo"}),
+			WorkflowNames: mustStringList(t, ctx, []string{"main.yml"}),
+			Branch:        types.StringValue("main"),
+			Conclusion:    types.StringValue("failure"),
+		}))
+		if err != nil {
+			t.Fatalf("modelToWorkflow() error: %v", err)
+		}
+		run := wf.Triggers[0].GetGit().GetWorkflowRun()
+		if run == nil {
+			t.Fatal("expected workflow_run trigger in proto")
+		}
+		if got, want := run.GetRepos(), []string{"org/repo"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("repos = %v, want %v", got, want)
+		}
+		if got, want := run.GetWorkflowNames(), []string{"main.yml"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("workflow_names = %v, want %v", got, want)
+		}
+		if got, want := run.GetBranch(), "main"; got != want {
+			t.Fatalf("branch = %q, want %q", got, want)
+		}
+		if got, want := run.GetConclusion(), v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_FAILURE; got != want {
+			t.Fatalf("conclusion = %v, want %v", got, want)
+		}
+		if got, want := wf.GetGitConfig().GetRepos(), []string{"org/repo"}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("git_config.repos = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("round_trip_without_drift", func(t *testing.T) {
+		for _, run := range []*gitWorkflowRunModel{
+			{
+				Repos:         mustStringList(t, ctx, []string{"org/repo"}),
+				WorkflowNames: mustStringList(t, ctx, []string{"main.yml", "deploy.yml"}),
+				Branch:        types.StringValue("main"),
+				Conclusion:    types.StringValue("cancelled"),
+			},
+			{
+				Repos:         mustStringList(t, ctx, []string{"org/repo"}),
+				WorkflowNames: types.ListNull(types.StringType),
+				Branch:        types.StringNull(),
+				Conclusion:    types.StringNull(),
+			},
+		} {
+			wf, err := modelToWorkflow(ctx, workflowWithRun(run))
+			if err != nil {
+				t.Fatalf("modelToWorkflow() error: %v", err)
+			}
+			model, err := protoToModel(ctx, &v1.AutomationWithOwner{Workflow: &v1.Automation{Workflow: wf}})
+			if err != nil {
+				t.Fatalf("protoToModel() error: %v", err)
+			}
+			if got := model.Triggers[0].GitWorkflowRun; !reflect.DeepEqual(got, run) {
+				t.Fatalf("round trip = %+v, want %+v", got, run)
+			}
+		}
+	})
+
+	t.Run("model_to_proto_rejects_invalid_config", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			run  *gitWorkflowRunModel
+			want string
+		}{
+			"missing repos": {
+				run:  &gitWorkflowRunModel{Repos: types.ListNull(types.StringType)},
+				want: "git_workflow_run must specify at least one repo",
+			},
+			"blank repo": {
+				run:  &gitWorkflowRunModel{Repos: mustStringList(t, ctx, []string{" "})},
+				want: "git_workflow_run.repos[0] must not be empty",
+			},
+			"blank workflow name": {
+				run: &gitWorkflowRunModel{
+					Repos:         mustStringList(t, ctx, []string{"org/repo"}),
+					WorkflowNames: mustStringList(t, ctx, []string{""}),
+				},
+				want: "git_workflow_run.workflow_names[0] must not be empty",
+			},
+			"unknown conclusion": {
+				run: &gitWorkflowRunModel{
+					Repos:      mustStringList(t, ctx, []string{"org/repo"}),
+					Conclusion: types.StringValue("timed_out"),
+				},
+				want: "invalid git_workflow_run.conclusion",
+			},
+			"non-lowercase conclusion": {
+				run: &gitWorkflowRunModel{
+					Repos:      mustStringList(t, ctx, []string{"org/repo"}),
+					Conclusion: types.StringValue("Failure"),
+				},
+				want: "invalid git_workflow_run.conclusion",
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				_, err := modelToWorkflow(ctx, workflowWithRun(tc.run))
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("error = %v, want it to contain %q", err, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("proto_to_model_reads_unspecified_conclusion_as_null", func(t *testing.T) {
+		input := &v1.AutomationWithOwner{
+			Workflow: &v1.Automation{
+				Workflow: &v1.Workflow{
+					Triggers: []*v1.Trigger{{
+						Trigger: &v1.Trigger_Git{Git: &v1.GitTrigger{
+							Event: &v1.GitTrigger_WorkflowRun{WorkflowRun: &v1.GitWorkflowRunEvent{
+								Repos: []string{"org/repo"},
+							}},
+						}},
+					}},
+				},
+			},
+		}
+
+		model, err := protoToModel(ctx, input)
+		if err != nil {
+			t.Fatalf("protoToModel() error: %v", err)
+		}
+		run := model.Triggers[0].GitWorkflowRun
+		if run == nil {
+			t.Fatal("expected git_workflow_run trigger in model")
+		}
+		if !run.Conclusion.IsNull() || !run.Branch.IsNull() || !run.WorkflowNames.IsNull() {
+			t.Fatalf("expected null conclusion, branch and workflow_names, got %+v", run)
+		}
+	})
+}
+
 func TestPreserveEquivalentGitCICompletionConditions(t *testing.T) {
 	state := &platformWorkflowModel{
 		Triggers: []triggerModel{

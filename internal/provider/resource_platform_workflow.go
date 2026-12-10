@@ -168,6 +168,7 @@ type triggerModel struct {
 	GitPush                      *gitPushModel                             `tfsdk:"git_push"`
 	GitCICompleted               *gitCICompletedModel                      `tfsdk:"git_ci_completed"`
 	GitLabel                     *gitLabelModel                            `tfsdk:"git_label"`
+	GitWorkflowRun               *gitWorkflowRunModel                      `tfsdk:"git_workflow_run"`
 	Cron                         *cronModel                                `tfsdk:"cron"`
 	Slack                        *slackTriggerModel                        `tfsdk:"slack"`
 	SlackChannelCreated          *slackChannelCreatedTriggerModel          `tfsdk:"slack_channel_created"`
@@ -185,7 +186,7 @@ type triggerModel struct {
 
 // triggerTypeNames lists the trigger block names in schema order, used for
 // the "exactly one trigger type" error message.
-const triggerTypeNames = "git_pull_request, git_push, git_ci_completed, git_label, cron, slack, slack_channel_created, slack_reaction_added, slack_mention, slack_any_reaction_added, linear, webhook, pagerduty, sentry, microsoft_teams, or microsoft_teams_channel_created"
+const triggerTypeNames = "git_pull_request, git_push, git_ci_completed, git_label, git_workflow_run, cron, slack, slack_channel_created, slack_reaction_added, slack_mention, slack_any_reaction_added, linear, webhook, pagerduty, sentry, microsoft_teams, or microsoft_teams_channel_created"
 
 const actionTypeNames = "pr_comment, git_pr, request_reviewers, mcp, slack, read_slack, microsoft_teams, read_microsoft_teams, manage_check_run, approve_pr, or resolve_review_threads"
 
@@ -221,6 +222,13 @@ type gitLabelModel struct {
 	OnRemoved    types.Bool   `tfsdk:"on_removed"`
 	PullRequests types.Bool   `tfsdk:"pull_requests"`
 	Issues       types.Bool   `tfsdk:"issues"`
+}
+
+type gitWorkflowRunModel struct {
+	Repos         types.List   `tfsdk:"repos"`
+	WorkflowNames types.List   `tfsdk:"workflow_names"`
+	Branch        types.String `tfsdk:"branch"`
+	Conclusion    types.String `tfsdk:"conclusion"`
 }
 
 type slackTriggerModel struct {
@@ -678,6 +686,30 @@ func (r *platformWorkflowResource) Schema(_ context.Context, _ resource.SchemaRe
 									Computed:    true,
 									Default:     booldefault.StaticBool(false),
 									Description: "Watch issue labels. At least one of pull_requests/issues must be true. Defaults to false.",
+								},
+							},
+						},
+						"git_workflow_run": schema.SingleNestedAttribute{
+							Optional:    true,
+							Description: "Trigger when a GitHub Actions workflow run completes. Fires per workflow run, without waiting for other checks on the commit.",
+							Attributes: map[string]schema.Attribute{
+								"repos": schema.ListAttribute{
+									Required:    true,
+									ElementType: types.StringType,
+									Description: "GitHub repos to watch (owner/name or URL). At least one is required.",
+								},
+								"workflow_names": schema.ListAttribute{
+									Optional:    true,
+									ElementType: types.StringType,
+									Description: `Workflow file names to filter by (e.g. "deploy.yml"). Omit to fire for any workflow.`,
+								},
+								"branch": schema.StringAttribute{
+									Optional:    true,
+									Description: `Only fire for runs on this branch (e.g. "main"). Omit to fire for any branch.`,
+								},
+								"conclusion": schema.StringAttribute{
+									Optional:    true,
+									Description: `Run conclusion that fires the trigger: "failure", "success", "cancelled", or "any". The server treats unset as "any".`,
 								},
 							},
 						},
@@ -2407,6 +2439,11 @@ func gitConfigRepos(gitRepo string, triggers []*v1.Trigger) []string {
 				add(repo)
 			}
 		}
+		if run := git.GetWorkflowRun(); run != nil {
+			for _, repo := range run.GetRepos() {
+				add(repo)
+			}
+		}
 	}
 	return repos
 }
@@ -2598,6 +2635,9 @@ func triggerModelToProto(ctx context.Context, t *triggerModel) (*v1.Trigger, err
 	if t.GitLabel != nil {
 		count++
 	}
+	if t.GitWorkflowRun != nil {
+		count++
+	}
 	if t.Cron != nil {
 		count++
 	}
@@ -2783,6 +2823,41 @@ func triggerModelToProto(ctx context.Context, t *triggerModel) (*v1.Trigger, err
 		}
 		trigger.Trigger = &v1.Trigger_Git{Git: &v1.GitTrigger{
 			Event:         &v1.GitTrigger_Label{Label: event},
+			UserAllowlist: users,
+		}}
+	}
+
+	// Git workflow run
+	if run := t.GitWorkflowRun; run != nil {
+		repos, err := readNonBlankStringList(ctx, run.Repos, "git_workflow_run.repos")
+		if err != nil {
+			return nil, err
+		}
+		if len(repos) == 0 {
+			return nil, fmt.Errorf("git_workflow_run must specify at least one repo")
+		}
+		workflowNames, err := readNonBlankStringList(ctx, run.WorkflowNames, "git_workflow_run.workflow_names")
+		if err != nil {
+			return nil, err
+		}
+		event := &v1.GitWorkflowRunEvent{
+			Repos:         repos,
+			WorkflowNames: workflowNames,
+			Branch:        run.Branch.ValueString(),
+		}
+		if !run.Conclusion.IsNull() && !run.Conclusion.IsUnknown() {
+			conclusion, err := parseWorkflowRunConclusion(run.Conclusion.ValueString())
+			if err != nil {
+				return nil, err
+			}
+			event.Conclusion = conclusion
+		}
+		users, err := readStringList(ctx, t.UserAllowlist, "user_allowlist")
+		if err != nil {
+			return nil, err
+		}
+		trigger.Trigger = &v1.Trigger_Git{Git: &v1.GitTrigger{
+			Event:         &v1.GitTrigger_WorkflowRun{WorkflowRun: event},
 			UserAllowlist: users,
 		}}
 	}
@@ -3418,6 +3493,38 @@ func ciCompletionConditionToString(c v1.GitCICompletionCondition) string {
 	}
 }
 
+// parseWorkflowRunConclusion accepts only the lowercase spellings so the value
+// read back always matches the configured one.
+func parseWorkflowRunConclusion(s string) (v1.GitWorkflowRunConclusion, error) {
+	switch s {
+	case "failure":
+		return v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_FAILURE, nil
+	case "success":
+		return v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_SUCCESS, nil
+	case "cancelled":
+		return v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_CANCELLED, nil
+	case "any":
+		return v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_ANY, nil
+	default:
+		return 0, fmt.Errorf("invalid git_workflow_run.conclusion %q, must be failure/success/cancelled/any", s)
+	}
+}
+
+func workflowRunConclusionToString(c v1.GitWorkflowRunConclusion) string {
+	switch c {
+	case v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_FAILURE:
+		return "failure"
+	case v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_SUCCESS:
+		return "success"
+	case v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_CANCELLED:
+		return "cancelled"
+	case v1.GitWorkflowRunConclusion_GIT_WORKFLOW_RUN_CONCLUSION_ANY:
+		return "any"
+	default:
+		return ""
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Proto → Model conversion
 // ---------------------------------------------------------------------------
@@ -3733,6 +3840,20 @@ func protoTriggerToModel(ctx context.Context, t *v1.Trigger) (triggerModel, erro
 				PullRequests: types.BoolValue(label.GetPullRequests()),
 				Issues:       types.BoolValue(label.GetIssues()),
 			}
+
+		case *v1.GitTrigger_WorkflowRun:
+			run := event.WorkflowRun
+			repos, _ := types.ListValueFrom(ctx, types.StringType, run.GetRepos())
+			runModel := &gitWorkflowRunModel{
+				Repos:         repos,
+				WorkflowNames: types.ListNull(types.StringType),
+				Branch:        stringOrNull(run.GetBranch()),
+				Conclusion:    stringOrNull(workflowRunConclusionToString(run.GetConclusion())),
+			}
+			if len(run.GetWorkflowNames()) > 0 {
+				runModel.WorkflowNames, _ = types.ListValueFrom(ctx, types.StringType, run.GetWorkflowNames())
+			}
+			tm.GitWorkflowRun = runModel
 
 		default:
 			// Unsupported git trigger sub-type; leave all nil
